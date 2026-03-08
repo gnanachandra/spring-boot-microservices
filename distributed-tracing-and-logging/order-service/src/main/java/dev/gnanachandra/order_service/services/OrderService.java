@@ -6,7 +6,7 @@ import dev.gnanachandra.order_service.dto.PaymentRequest;
 import dev.gnanachandra.order_service.models.Order;
 import dev.gnanachandra.order_service.repositories.OrderRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.boot.model.internal.CreateKeySecondPass;
+import dev.gnanachandra.order_service.exceptions.DownstreamServiceException;
 import org.springframework.stereotype.Service;
 
 import java.util.Random;
@@ -33,10 +33,33 @@ public class OrderService {
         order.setStatus("CREATED");
         log.info("Order Created!");
 
-        String responseFromPaymentService = paymentClient.processPayment(new PaymentRequest(random.nextLong(), random.nextDouble())).getBody();
+        String responseFromPaymentService;
+        try {
+            responseFromPaymentService = paymentClient
+                    .processPayment(new PaymentRequest(random.nextLong(), random.nextDouble()))
+                    .getBody();
+        } catch (Exception ex) {
+            log.error("Error while calling payment-service", ex);
+            throw new DownstreamServiceException(
+                    "payment-service",
+                    500,
+                    "Failed to process payment",
+                    ex.getMessage(),
+                    ex
+            );
+        }
 
         log.info("Response From payment service : {}", responseFromPaymentService);
 
         return orderRepository.save(order);
+    }
+
+    public Order getOrderById(Long id) {
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new dev.gnanachandra.order_service.exceptions.OrderNotFoundException(id));
+    }
+
+    public java.util.List<Order> getAllOrders() {
+        return orderRepository.findAll();
     }
 }
